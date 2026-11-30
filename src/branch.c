@@ -20,13 +20,16 @@ extern
 uplink_t get_lchild_uplink(branch_t b);
 
 extern
+branch_t get_lchild_uplink_owner(uplink_t lk);
+
+extern
 uplink_t get_rchild_uplink(branch_t b);
 
 extern
-uplink_dll_t get_branch_parents(branch_t b);
+branch_t get_rchild_uplink_owner(uplink_t lk);
 
 extern
-void set_branch_parents(branch_t b, uplink_dll_t lks);
+uplink_dll_t get_branch_parents(branch_t b);
 
 extern
 branch_t get_cache(branch_t b);

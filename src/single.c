@@ -5,9 +5,6 @@
 /* ***** ***** */
 
 extern
-int32_t get_single_id(single_t s);
-
-extern
 leaf_t get_leaf(single_t s);
 
 extern
@@ -20,10 +17,10 @@ extern
 uplink_t get_child_uplink(single_t s);
 
 extern
-uplink_dll_t get_single_parents(single_t s);
+single_t get_child_uplink_owner(uplink_t lk);
 
 extern
-void set_single_parents(single_t s, uplink_dll_t lks);
+uplink_dll_t get_single_parents(single_t s);
 
 extern
 void init_single(single_t s, int32_t nid);

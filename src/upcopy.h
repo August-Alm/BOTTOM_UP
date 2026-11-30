@@ -23,6 +23,12 @@ branch_t new_branch(node_t func, node_t argm);
 
 /* ***** ***** */
 
+void set_copy(branch_t b, branch_t cc);
+
+void clear_caches();
+
+/* ***** ***** */
+
 void upcopy();
 
 /* ***** ***** */

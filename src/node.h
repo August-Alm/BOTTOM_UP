@@ -17,36 +17,14 @@
 FORCEINLINE
 enum node_kind get_node_kind(node_t nd)
 {
-    return heap[nd] & 3;
+    return nd & 7;
 }
 
+/* A node is addressed by its parents slot. */
 FORCEINLINE
 uplink_dll_t get_parents(node_t nd)
 {
-    switch (get_node_kind(nd)) {
-    case LEAF_NODE:
-        return get_leaf_parents(nd);
-    case SINGLE_NODE:
-        return get_single_parents(nd);
-    default: // BRANCH_NODE:
-        return get_branch_parents(nd);
-    }
-}
-
-FORCEINLINE
-void set_parents(node_t nd, uplink_dll_t lks)
-{
-    switch (get_node_kind(nd)) {
-    case LEAF_NODE:
-        set_leaf_parents(nd, lks);
-        break;
-    case SINGLE_NODE:
-        set_single_parents(nd, lks);
-        break;
-    default: // BRANCH_NODE:
-        set_branch_parents(nd, lks);
-        break;
-    }
+    return nd;
 }
 
 FORCEINLINE

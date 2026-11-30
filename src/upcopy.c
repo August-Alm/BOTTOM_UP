@@ -97,44 +97,32 @@ branch_t new_branch(node_t func, node_t argm)
 
 /* ***** ***** */
 
-void upcopy_uplink(node_t newch, uplink_t par)
-{
-    switch (get_rel(par)) {
+/* Copied branches, chained through the cache slots of their copies. */
+static branch_t trail = -1;
 
-    case CHILD_REL: {
-        single_t s = get_node(par);
-        node_t nd = new_single(get_leaf(s), newch);
-        upcopy_stack_push(nd, get_single_parents(s));
-        break;
-    }
-    case LCHILD_REL: {
-        branch_t b = get_node(par);
-        branch_t cc = get_cache(b);
-        if (cc == -1) {
-            node_t nd = new_branch(newch, get_rchild(b));
-            set_cache(b, nd);
-            upcopy_stack_push(nd, get_branch_parents(b));
-        }
-        else {
-            set_lchild(cc, newch);
-        }
-        break;
-    }
-    case RCHILD_REL: {
-        branch_t b = get_node(par);
-        branch_t cc = get_cache(b);
-        if (cc == -1) {
-            node_t nd = new_branch(get_lchild(b), newch);
-            set_cache(b, nd);
-            upcopy_stack_push(nd, get_branch_parents(b));
-        }
-        else {
-            set_rchild(cc, newch);
-        }
-        break;
-    }
-    }
+void set_copy(branch_t b, branch_t cc)
+{
+    set_cache(b, cc);
+    set_cache(cc, trail);
+    trail = b;
 }
+
+void clear_caches()
+{
+    branch_t b = trail;
+    while (b != -1) {
+        branch_t cc = get_cache(b);
+        branch_t nxt = get_cache(cc);
+        clear_cache(b);
+        clear_cache(cc);
+        add_to_parents(get_lchild_uplink(cc), get_lchild(cc));
+        add_to_parents(get_rchild_uplink(cc), get_rchild(cc));
+        b = nxt;
+    }
+    trail = -1;
+}
+
+/* ***** ***** */
 
 void upcopy()
 {
@@ -142,12 +130,57 @@ void upcopy()
     uplink_dll_t pars = -1;
     while (upcopy_stack_trypop(&newch, &pars)) {
         uplink_t lk = get_head(pars);
-        if (lk == -1) continue;
-        uplink_t nxt = get_next(lk);
         while (lk != -1) {
-            upcopy_uplink(newch, lk);
-            lk = nxt;
-            nxt = get_next(lk);
+            uplink_t nxt = get_next(lk);
+            node_t nd = -1;
+            uplink_dll_t ndpars = -1;
+            switch (get_rel(lk)) {
+
+            case CHILD_REL: {
+                single_t s = get_child_uplink_owner(lk);
+                nd = new_single(get_leaf(s), newch);
+                ndpars = get_single_parents(s);
+                break;
+            }
+            case LCHILD_REL: {
+                branch_t b = get_lchild_uplink_owner(lk);
+                branch_t cc = get_cache(b);
+                if (cc == -1) {
+                    nd = new_branch(newch, get_rchild(b));
+                    set_copy(b, nd);
+                    ndpars = get_branch_parents(b);
+                }
+                else {
+                    set_lchild(cc, newch);
+                }
+                break;
+            }
+            case RCHILD_REL: {
+                branch_t b = get_rchild_uplink_owner(lk);
+                branch_t cc = get_cache(b);
+                if (cc == -1) {
+                    nd = new_branch(get_lchild(b), newch);
+                    set_copy(b, nd);
+                    ndpars = get_branch_parents(b);
+                }
+                else {
+                    set_rchild(cc, newch);
+                }
+                break;
+            }
+            }
+            if (nd == -1) {
+                lk = nxt;
+            }
+            else if (nxt == -1) {
+                /* Last parent: continue upwards without going through the stack. */
+                newch = nd;
+                lk = get_head(ndpars);
+            }
+            else {
+                upcopy_stack_push(nd, ndpars);
+                lk = nxt;
+            }
         }
     }
 }

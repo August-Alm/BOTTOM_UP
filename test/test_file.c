@@ -211,6 +211,84 @@ void test7(void)
     memory_free();
 }
 
+const char *test8_desc = "8: normalize (I (I \\x.x)) with shared I.";
+void test8(void)
+{
+    memory_setup();
+
+    struct string_handle *sh = new_string_handle(strdup(
+        "@ I = \\a.a; (I (I \\x.x))"
+    ));
+    CU_ASSERT_PTR_NOT_NULL(sh);
+    struct input_handle *ih = input_from_string(sh);
+    node_t result = parse_node(ih);
+    normalize(&result);
+    CU_ASSERT_EQUAL(get_node_kind(result), SINGLE_NODE);
+    CU_ASSERT_EQUAL(get_child(result), get_leaf(result));
+
+    free_string_handle(sh);
+    memory_free();
+}
+
+const char *test9_desc = "9: normalize after discarding (three three).";
+void test9(void)
+{
+    memory_setup();
+
+    struct string_handle *sh = new_string_handle(strdup(
+        "@ one = \\s.\\z.(s z); \
+        @ two = \\s.\\z.(s (s z)); \
+        @ three = \\s.\\z.(s (s (s z))); \
+        @ add = \\m.\\n.\\s.\\z.((m s) ((n s) z)); \
+        @ mul = \\m.\\n.\\s.(m (n s)); \
+        @ K = \\a.\\b.a; \
+        \\q.((q ((K one) (three three))) \
+            ((add (\\v.((add v) ((mul v) two)) two)) \
+                  (\\v.((add v) ((mul v) two)) two)))"
+    ));
+    CU_ASSERT_PTR_NOT_NULL(sh);
+    struct input_handle *ih = input_from_string(sh);
+    node_t result = parse_node(ih);
+    normalize(&result);
+    // Expect \q.((q 1) 12).
+    CU_ASSERT_EQUAL(get_node_kind(result), SINGLE_NODE);
+    node_t app = get_child(result);
+    CU_ASSERT_EQUAL(get_node_kind(app), BRANCH_NODE);
+    node_t fun = get_lchild(app);
+    CU_ASSERT_EQUAL(get_node_kind(fun), BRANCH_NODE);
+    CU_ASSERT_EQUAL(get_lchild(fun), get_leaf(result));
+    CU_ASSERT_EQUAL(church_to_int(get_rchild(fun)), 1);
+    CU_ASSERT_EQUAL(church_to_int(get_rchild(app)), 12);
+
+    free_string_handle(sh);
+    memory_free();
+}
+
+const char *test10_desc = "10: parse a file with line breaks.";
+void test10(void)
+{
+    memory_setup();
+
+    FILE *fp = tmpfile();
+    CU_ASSERT_PTR_NOT_NULL(fp);
+    fputs("\\f.\n\\x.\r\n(f\n\n x)\n", fp);
+    rewind(fp);
+    struct file_handle *fh = new_file_handle(fp);
+    CU_ASSERT_PTR_NOT_NULL(fh);
+    node_t result = parse_node(input_from_file(fh));
+    // Expect \f.\x.(f x).
+    CU_ASSERT_EQUAL(get_node_kind(result), SINGLE_NODE);
+    node_t inner = get_child(result);
+    CU_ASSERT_EQUAL(get_node_kind(inner), SINGLE_NODE);
+    node_t app = get_child(inner);
+    CU_ASSERT_EQUAL(get_node_kind(app), BRANCH_NODE);
+    CU_ASSERT_EQUAL(get_lchild(app), get_leaf(result));
+    CU_ASSERT_EQUAL(get_rchild(app), get_leaf(inner));
+
+    free_file_handle(fh);
+    memory_free();
+}
+
 /* ***** ***** */
 
 int main(void)
@@ -234,7 +312,10 @@ int main(void)
         !CU_add_test(test_suite, test4_desc, test4) ||
         !CU_add_test(test_suite, test5_desc, test5) ||
         !CU_add_test(test_suite, test6_desc, test6) ||
-        !CU_add_test(test_suite, test7_desc, test7)
+        !CU_add_test(test_suite, test7_desc, test7) ||
+        !CU_add_test(test_suite, test8_desc, test8) ||
+        !CU_add_test(test_suite, test9_desc, test9) ||
+        !CU_add_test(test_suite, test10_desc, test10)
 	) {
 	    CU_cleanup_registry();
 	    return CU_get_error();

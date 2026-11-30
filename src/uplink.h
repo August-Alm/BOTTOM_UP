@@ -15,7 +15,7 @@
 FORCEINLINE
 enum uplink_rel get_rel(uplink_t lk)
 {
-    return heap[lk];
+    return lk & 7;
 }
 
 FORCEINLINE
@@ -31,43 +31,37 @@ void set_next(uplink_t lk, uplink_t nxt)
 }
 
 FORCEINLINE
-uplink_t get_prev(uplink_t lk)
+uplink_dll_t get_next_slot(uplink_t lk)
+{
+    return lk + 1;
+}
+
+/* The slot that points at this uplink: a head slot, or the next slot of
+ * the preceding uplink.
+ */
+FORCEINLINE
+uplink_dll_t get_back(uplink_t lk)
 {
     return heap[lk + 2];
 }
 
 FORCEINLINE
-void set_prev(uplink_t lk, uplink_t prv)
+void set_back(uplink_t lk, uplink_dll_t slot)
 {
-    heap[lk + 2] = prv;
+    heap[lk + 2] = slot;
 }
-
-FORCEINLINE
-void reinit_uplink(uplink_t lk)
-{
-    heap[lk + 1] = -1;
-    heap[lk + 2] = -1;
-}
-
-FORCEINLINE
-void link(uplink_t lk1, uplink_t lk2)
-{
-    set_next(lk1, lk2); set_prev(lk2, lk1);
-}
-
-void unlink(uplink_t lk);
 
 FORCEINLINE
 node_t get_node(uplink_t lk)
 {
-    switch (get_rel(lk)) {
-    case CHILD_REL:
-        return lk - 4; 
-    case LCHILD_REL:
-        return lk - 3;
-    case RCHILD_REL:
-        return lk - 6;
-    }
+    return get_rel(lk) == RCHILD_REL ? lk - 5 : lk - 2;
+}
+
+/* An uplink is addressed by its child slot. */
+FORCEINLINE
+void set_uplink_child(uplink_t lk, node_t ch)
+{
+    heap[lk] = ch;
 }
 
 /* ***** ***** */
@@ -109,8 +103,22 @@ FORCEINLINE
 void append(uplink_dll_t lks, uplink_t lk)
 {
     uplink_t h = get_head(lks);
-    if (h != -1) link(lk, h);
+    set_next(lk, h);
+    set_back(lk, lks);
+    if (h != -1) set_back(h, get_next_slot(lk));
     set_head(lks, lk);
+}
+
+/* The next and back fields of an unlinked uplink are left stale; append
+ * overwrites both.
+ */
+FORCEINLINE
+void unlink(uplink_t lk)
+{
+    uplink_t nxt = get_next(lk);
+    uplink_dll_t back = get_back(lk);
+    set_head(back, nxt);
+    if (nxt != -1) set_back(nxt, back);
 }
 
 typedef void (*uplink_action_t)(uplink_t);

@@ -71,32 +71,21 @@ bool single_stack_trypop(single_t *x)
 
 /* ***** ***** */
 
-struct nodebranch {
-    node_t deep_child;
-    branch_t top_app;
-};
-
 static
-struct nodebranch helper
+node_t helper
     (node_t nd, enum node_kind knd, node_t argm, uplink_dll_t varpars)
 {
-    if (knd == LEAF_NODE) {
-        return (struct nodebranch) {
-            .deep_child = argm, .top_app = -1
-        };
-    }
+    if (knd == LEAF_NODE) return argm;
     branch_t cc = new_branch(get_lchild(nd), get_rchild(nd));
-    set_cache(nd, cc);
+    set_copy(nd, cc);
     upcopy_stack_push(argm, varpars);
-    return (struct nodebranch) {
-        .deep_child = cc, .top_app = nd
-    };
+    return cc;
 }
 
 static
-struct nodebranch scandown(node_t nd, node_t argm, uplink_dll_t varpars)
+node_t scandown(node_t nd, node_t argm, uplink_dll_t varpars)
 {
-    struct nodebranch dch_topapp;
+    node_t dch;
     enum node_kind knd = get_node_kind(nd);
     if (knd == SINGLE_NODE) {
         single_t s = nd;
@@ -109,54 +98,42 @@ struct nodebranch scandown(node_t nd, node_t argm, uplink_dll_t varpars)
             knd = get_node_kind(ch);
             single_stack_push(s);
         }
-        dch_topapp = helper(ch, knd, argm, varpars);
+        dch = helper(ch, knd, argm, varpars);
     }
     else {
-        dch_topapp = helper(nd, knd, argm, varpars);
+        dch = helper(nd, knd, argm, varpars);
     }
-    node_t dch = dch_topapp.deep_child;
     single_t g;
     while (single_stack_count() > 0) {
         g = single_stack_pop();
         dch = new_single(get_leaf(g), dch);
     }
-    dch_topapp.deep_child = dch;
-    return dch_topapp;
+    return dch;
 }
 
 /* ***** ***** */
 
 static
-void install_child(node_t nd, uplink_t lk)
-{
-    switch (get_rel(lk)) {
-    case CHILD_REL:
-        set_child(get_node(lk), nd);
-        break;
-    case LCHILD_REL:
-        set_lchild(get_node(lk), nd);
-        break;
-    case RCHILD_REL:
-        set_rchild(get_node(lk), nd);
-        break;
-    }
-}
-
-static
 void replace_child(node_t newch, uplink_dll_t oldpars)
 {
     if (is_empty(oldpars)) return;
-    uplink_t lk = get_head(oldpars);
+    uplink_t h = get_head(oldpars);
+    uplink_t lk = h;
     uplink_t nxt = get_next(lk);
-    install_child(newch, lk);
+    set_uplink_child(lk, newch);
     while (nxt != -1) {
         lk = nxt;
         nxt = get_next(lk);
-        install_child(newch, lk);
+        set_uplink_child(lk, newch);
     }
     uplink_dll_t newpars = get_parents(newch);
-    if (!is_empty(newpars)) link(lk, get_head(newpars));
-    set_head(newpars, get_head(oldpars));
+    uplink_t newh = get_head(newpars);
+    if (newh != -1) {
+        set_next(lk, newh);
+        set_back(newh, get_next_slot(lk));
+    }
+    set_head(newpars, h);
+    set_back(h, newpars);
     init_dll(oldpars);
 }
 
@@ -181,21 +158,19 @@ node_t reduce(branch_t redex)
         replace_child(argm, varpars);
         node_t answer = get_child(func);
         replace_child(answer, get_branch_parents(redex));
-        del_par(argm, get_rchild_uplink(redex));
-        del_par(func, get_lchild_uplink(redex));
+        unlink(get_rchild_uplink(redex));
+        unlink(get_lchild_uplink(redex));
         dehalloc_branch(redex);
-        del_par(get_child(func), get_child_uplink(func));
+        unlink(get_child_uplink(func));
         dehalloc_single(func);
         return answer;
     }
 
-    struct nodebranch dch_topapp = scandown(body, argm, varpars);
-    node_t answer = dch_topapp.deep_child;
-    node_t topapp = dch_topapp.top_app;
+    node_t answer = scandown(body, argm, varpars);
 
     upcopy();
 
-    if (topapp != -1) clear_caches(func, topapp);
+    clear_caches();
     replace_child(answer, get_branch_parents(redex));
     free_node(redex);
     return answer;

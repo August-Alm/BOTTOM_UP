@@ -5,7 +5,7 @@ SRC = ${wildcard src/*.c}
 OBJ = ${patsubst src/%.c, obj/%.o, ${SRC}}
 
 #-std=c11
-CFLAGS = -Wall -g -std=c11
+CFLAGS = -Wall -g -O2 -std=c11
 
 obj/%.o: src/%.c
 	gcc $(CFLAGS) -o $@ -c $^

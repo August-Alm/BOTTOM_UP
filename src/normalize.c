@@ -14,21 +14,16 @@
 
 /* ***** ***** */
 
-struct normstate {
-    bool is_lch;
-    node_t root;
-    node_t node;
-};
-
+/* Branches whose left child is being normalised. */
 #define NORM_STACK_MAX 65536
 
-struct normstate *norm_stack;
+branch_t *norm_stack;
 
 int32_t top_norm_stack;
 
 void norm_stack_setup()
 {
-    norm_stack = malloc(sizeof(struct normstate) * NORM_STACK_MAX);
+    norm_stack = malloc(sizeof(branch_t) * NORM_STACK_MAX);
     MALCHECKx(norm_stack);
     top_norm_stack = -1;
 }
@@ -44,12 +39,11 @@ int norm_stack_count()
     return top_norm_stack + 1;
 }
 
-static
-void norm_stack_push(bool islch, node_t rt, node_t nd)
+static inline
+void norm_stack_push(branch_t b)
 {
     if (top_norm_stack < NORM_STACK_MAX - 1) {
-        norm_stack[++top_norm_stack] =
-            (struct normstate) {.is_lch = islch, .root = rt, .node = nd};
+        norm_stack[++top_norm_stack] = b;
     }
     else {
         fprintf(stderr, "`norm_stack` full.\n");
@@ -58,22 +52,10 @@ void norm_stack_push(bool islch, node_t rt, node_t nd)
     }
 }
 
-static
-struct normstate norm_stack_pop()
+static inline
+branch_t norm_stack_pop()
 {
     return norm_stack[top_norm_stack--];
-}
-
-bool norm_stack_trypop(bool *islch, node_t *rt, node_t *nd)
-{
-    if (top_norm_stack >= 0) {
-        struct normstate ns = norm_stack[top_norm_stack--];
-        *islch = ns.is_lch; 
-        *rt = ns.root;
-        *nd = ns.node;
-        return true;
-    }
-    return false;
 }
 
 /* ***** ***** */
@@ -88,77 +70,65 @@ branch_t is_redex(node_t nd)
 
 /* ***** ***** */
 
-void normalize_wh(node_t *nd)
+/* A parent for the root: without one, reducing a root redex can free its
+ * own result.
+ */
+static
+single_t hold_root(node_t nd)
 {
-    branch_t b = is_redex(*nd);
-    while (b != -1) {
-        *nd = reduce(b);
-        b = is_redex(*nd);
-    }
+    single_t h = halloc_single();
+    set_child(h, nd);
+    add_to_parents(get_child_uplink(h), nd);
+    return h;
+}
+
+static
+node_t release_root(single_t h)
+{
+    node_t nd = get_child(h);
+    unlink(get_child_uplink(h));
+    dehalloc_single(h);
+    return nd;
 }
 
 /* ***** ***** */
 
-void mytest(node_t nd, int iter)
+void normalize_wh(node_t *nd)
 {
-    int m;
-    switch (get_node_kind(nd)) {
-    case LEAF_NODE:
-        m = 2;
-        break;
-    case SINGLE_NODE:
-        m = 8;
-        break; 
-    default:
-        m = 11;
-        break;
+    single_t h = hold_root(*nd);
+    branch_t b = is_redex(*nd);
+    while (b != -1) {
+        b = is_redex(reduce(b));
     }
-    fprintf(stderr, "\nIteration %i\n", iter);
-    for (int i = nd; i < nd + m; ++i) {
-        fprintf(stderr, "heap[%i] = %i\n", i, heap[i]);
-    }
+    *nd = release_root(h);
 }
+
+/* ***** ***** */
 
 void normalize_iter(node_t *node)
 {
-    norm_stack_push(false, *node, *node);
+    single_t h = hold_root(*node);
+    node_t nd = *node;
 
-    struct normstate ns;
-    node_t root;
-    node_t nd;
-
-    while (norm_stack_count() > 0) {
-        ns = norm_stack_pop();
-        root = ns.root;
-        nd = ns.node;
-
-        if (!(ns.is_lch)) {
-            switch (get_node_kind(nd)) {
-            case SINGLE_NODE: 
-                norm_stack_push(false, root, get_child(nd));
-                break;
-            case BRANCH_NODE: {
-                node_t lch = get_lchild(nd);
-                norm_stack_push(true, root, nd);
-                norm_stack_push(false, lch, lch);
-                break;
+    while (true) {
+        switch (get_node_kind(nd)) {
+        case SINGLE_NODE:
+            nd = get_child(nd);
+            break;
+        case BRANCH_NODE:
+            norm_stack_push(nd);
+            nd = get_lchild(nd);
+            break;
+        default: { // LEAF_NODE:
+            if (norm_stack_count() == 0) {
+                *node = release_root(h);
+                return;
             }
-            default: // LEAF_NODE:
-                *node = root;
-                break;
-            }
-            continue;
-        }
-        switch (get_node_kind(*node)) {
-        case SINGLE_NODE: {
-            node_t red = reduce(nd);
-            if (nd == root) norm_stack_push(false, red, red);
-            else norm_stack_push(false, root, red);
+            branch_t b = norm_stack_pop();
+            if (get_node_kind(get_lchild(b)) == SINGLE_NODE) nd = reduce(b);
+            else nd = get_rchild(b);
             break;
         }
-        default:
-            norm_stack_push(false, root, get_rchild(nd));
-            break;
         }
     }
 }
@@ -188,7 +158,8 @@ node_t loop(node_t root, node_t nd)
     }
 }
 
-void normalize_rec(node_t *nd)
+static
+void norm_rec(node_t *nd)
 {
     //*nd = loop(*nd, *nd);
     switch (get_node_kind(*nd)) {
@@ -196,24 +167,31 @@ void normalize_rec(node_t *nd)
             return;
         case SINGLE_NODE: {
             node_t ch = get_child(*nd);
-            normalize_rec(&ch);
+            norm_rec(&ch);
             break;
         }
         case BRANCH_NODE : {
             branch_t b = *nd;
             node_t lch = get_lchild(b);
-            normalize_rec(&lch);
+            norm_rec(&lch);
             if (get_node_kind(lch) == SINGLE_NODE) {
                 *nd = reduce(b);
-                normalize_rec(nd);
+                norm_rec(nd);
             }
             else {
                 node_t rch = get_rchild(b);
-                normalize_rec(&rch);
+                norm_rec(&rch);
             }
             break;
         }
     }
+}
+
+void normalize_rec(node_t *nd)
+{
+    single_t h = hold_root(*nd);
+    norm_rec(nd);
+    *nd = release_root(h);
 }
 
 /* ***** ***** */

@@ -57,7 +57,6 @@ int read_char(struct input_handle *h)
 		h->line++;
 		h->column = 0;
 		c = read(h);
-        c = h->peek;
 	}
 	h->column++;
     h->peek = read(h);
@@ -99,6 +98,7 @@ struct file_handle *new_file_handle(FILE *fp)
 	fh->base.column = 1;
     fh->base.peek = fgetc(fp);
     fh->fp = fp;
+    return fh;
 }
 
 void free_file_handle(struct file_handle *fh)
