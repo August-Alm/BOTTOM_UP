@@ -3,9 +3,10 @@ LINK_TEST = bin/tests
 TEST_FILE = parsetest.lc
 SRC = ${wildcard src/*.c}
 OBJ = ${patsubst src/%.c, obj/%.o, ${SRC}}
+CPATH=/opt/homebrew/include LIBRARY_PATH=/opt/homebrew/lib
 
 #-std=c11
-CFLAGS = -Wall -g -O2 -std=c11
+CFLAGS = -Wall -g -O2 -flto -std=c11
 
 obj/%.o: src/%.c
 	gcc $(CFLAGS) -o $@ -c $^
