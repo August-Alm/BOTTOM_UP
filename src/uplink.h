@@ -91,7 +91,7 @@ bool is_empty(uplink_dll_t lks)
 }
 
 FORCEINLINE
-bool is_lenght_one(uplink_dll_t lks)
+bool is_length_one(uplink_dll_t lks)
 {
     uplink_t h = get_head(lks);
     if (h == -1) return 0;

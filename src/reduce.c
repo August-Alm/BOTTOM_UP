@@ -154,7 +154,7 @@ node_t reduce(branch_t redex)
         return body;
     }
     
-    if (is_lenght_one(lampars)) {
+    if (is_length_one(lampars)) {
         replace_child(argm, varpars);
         node_t answer = get_child(func);
         replace_child(answer, get_branch_parents(redex));
